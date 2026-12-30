@@ -11,7 +11,7 @@ Painel web para acompanhar, hora a hora, a fila de tickets de atendimento (backl
 - **Faixas de SLA** (prazo vencido, vence hoje, no prazo…) por área e por hora, com a lista de tickets de cada célula.
 - **Motivos por área** e **Motivos x SLA**: quais motivos concentram a fila e em que faixa de prazo. Na aba Motivos, os níveis 1 a 3 ficam na primeira linha e as demais áreas na segunda. Cada quadro tem um botão de expandir, que abre um modal maior com os mesmos números (ontem, início do dia, hora atual e diferença por motivo).
 - **Produção · Capacidade x Realizado**: produção por pessoa e por área comparada à capacidade planejada, com filtros de coordenação e cargo e tabelas com cabeçalho fixo.
-- **Histórico diário** e **Consolidado do mês**: backlog no início e no fim do dia, D0 e produção, com gráficos e exportação.
+- **Histórico diário** e **Consolidado do mês**: backlog no início e no fim do dia, D0 e produção, com gráficos e exportação. No modal "Backlog do dia · SLA e motivos", um bloco de **D0 do dia** mostra, por área, o acumulado do dia, quanto foi produzido, quanto ficou na fila no fim do dia e o % produzido, para entender para onde foi a produção nos dias em que o D0 é tratado.
 - Tema claro/escuro, animações de entrada e layout responsivo.
 
 ## Arquitetura
