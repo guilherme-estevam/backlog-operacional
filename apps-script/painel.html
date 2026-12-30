@@ -58,6 +58,15 @@ body.dark .seg-tlote{color:#c79ee8}
 .g3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .g5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px} /* 22/12: 2ª aba com 4 áreas + Geral */
 .g5>.card{zoom:.9}
+/* 30/12: bloco D0 do modal Backlog do dia */
+.fm-d0-sub{font-size:11px;color:var(--mut);margin:-2px 0 8px;text-align:center}
+.fm-d0{margin-bottom:16px}
+.fm-d0-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:middle}
+.fm-d0-pct{display:inline-flex;align-items:center;justify-content:center;gap:8px;font-variant-numeric:tabular-nums}
+.fm-d0-bar{display:inline-block;width:56px;height:6px;border-radius:4px;background:var(--bdr);overflow:hidden}
+.fm-d0-bar i{display:block;height:100%;background:#2A9D8F;border-radius:4px}
+.fm-d0-vazio{font-size:12px;color:var(--mut);text-align:center;padding:10px 0 16px}
+
 /* 25/12: botão de expandir e modal da aba Motivos */
 .mot-exp{order:99;margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:1px solid var(--bdr);border-radius:7px;background:var(--sur);color:var(--mut);cursor:pointer;transition:background .15s,color .15s,border-color .15s,transform .15s;flex:0 0 auto}
 .mot-exp:hover{color:var(--ink);background:var(--bg-soft);transform:scale(1.06)}
@@ -4753,12 +4762,45 @@ function fmDdFiltrar_(inp) { var d = document.getElementById('fm-dd'); if (!d) r
   d.querySelectorAll('.fm-dd-it').forEach(function(it) { var ok = !q || it.getAttribute('data-busca').indexOf(q) >= 0; it.style.display = ok ? '' : 'none'; if (ok) n++; });
   var vz = d.querySelector('.fm-dd-vazio'); if (vz) vz.style.display = n ? 'none' : 'block'; }
 function fmDdEscolher_(i) { var r = (window.FM_DD_LISTA || [])[i]; if (!r) return; fmDdFechar_(); fmSel(r.a); }
+// 30/12: bloco D0 do dia (acima do backlog por faixa de SLA): acumulado = produzido + ficou na fila no fim do dia
+function fmD0Bloco_(areas, hh) {
+  if (!FM_S || !areas || !areas.length) return '';
+  var hf = hh ? hh.fim : null;
+  var txt = function(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+  var rows = [];
+  var normD = function(d) { if (!d) return ''; if (Object.prototype.toString.call(d) === '[object Date]') return ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); var s = String(d).trim(); var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[3] + '/' + m[2] + '/' + m[1]; return s.slice(0, 10); };
+  var diaTxt = (typeof fmDiaTxt_ === 'function') ? normD(fmDiaTxt_()) : '';
+  var hD0 = null; (typeof HIST !== 'undefined' && HIST ? HIST : []).forEach(function(r) { var tp = String(r.tipo || r.Tipo || '').toUpperCase(); if (tp === 'D0' && normD(r.data || r.Data) === diaTxt) hD0 = r; });
+  areas.forEach(function(a) {
+    var x = FM_S[a] || {}; var k = (typeof HK !== 'undefined' && HK) ? HK[a] : null;
+    var dp = x.d0prod || {}, prod = 0, temP = false;
+    Object.keys(dp).forEach(function(h) { var val = dp[h]; if (val !== null && val !== undefined && !isNaN(val)) { prod += +val; temP = true; } });
+    var sl = x.sla || {}, fila = (hf !== null && hf !== undefined && sl[hf] && sl[hf]['d0'] !== null && sl[hf]['d0'] !== undefined) ? +sl[hf]['d0'] : null;
+    if (!temP && hD0 && k && hD0[k + '_pa'] !== null && hD0[k + '_pa'] !== undefined && hD0[k + '_pa'] !== '') { prod = +hD0[k + '_pa']; temP = !isNaN(prod); }
+    if (fila === null && hD0 && k && hD0[k + '_f'] !== null && hD0[k + '_f'] !== undefined && hD0[k + '_f'] !== '') { fila = +hD0[k + '_f']; if (isNaN(fila)) fila = null; }
+    if (!temP && fila === null) return;
+    rows.push({a: a, p: temP ? prod : null, f: fila});
+  });
+  var hTxt = (hf !== null && hf !== undefined && hf !== '') ? String(hf).padStart(2, '0') + 'h' : 'fim do dia';
+  var topo = '<div class="fm-sec">D0 · Tickets Abertos no Dia</div><div class="fm-d0-sub">Acumulado do dia = produzido + o que ficou na fila às ' + hTxt + '</div>';
+  if (!rows.length) return topo + '<div class="fm-d0-vazio">Sem dados de D0 nesta foto do dia.</div>';
+  var linha = function(r, isT) {
+    var ac = (r.p !== null || r.f !== null) ? (r.p || 0) + (r.f || 0) : null;
+    var pct = (ac && r.p !== null) ? Math.round(r.p * 100 / ac) : null;
+    var bar = pct !== null ? '<span class="fm-d0-bar"><i style="width:' + Math.min(100, Math.max(0, pct)) + '%"></i></span>' : '';
+    var nome = isT ? '<b>Total</b>' : '<span class="fm-d0-dot" style="background:' + cor(r.a) + '"></span>' + txt(r.a);
+    return '<tr' + (isT ? ' class="fm-tot"' : '') + '><td class="fm-l">' + nome + '</td><td>' + (ac !== null ? fm(ac) : '—') + '</td><td>' + (r.p !== null ? fm(r.p) : '—') + '</td><td>' + (r.f !== null ? fm(r.f) : '—') + '</td><td><span class="fm-d0-pct">' + (pct !== null ? pct + '%' : '—') + bar + '</span></td></tr>';
+  };
+  var corpo = rows.map(function(r) { return linha(r, false); }).join('');
+  if (rows.length > 1) { var tp = null, tf = null; rows.forEach(function(r) { if (r.p !== null) tp = (tp || 0) + r.p; if (r.f !== null) tf = (tf || 0) + r.f; }); corpo += linha({p: tp, f: tf}, true); }
+  return topo + '<table class="fm-t fm-d0"><colgroup><col style="width:26%"><col><col><col><col style="width:20%"></colgroup><thead><tr><th class="fm-l">Área</th><th>Acumulado do Dia</th><th>Produzido no Dia</th><th>Ficou na Fila (' + hTxt + ')</th><th>% Produzido</th></tr></thead><tbody>' + corpo + '</tbody></table>';
+}
 function fmRender() {
   var bg = document.getElementById('fm-bg'); if (!bg) return;
   var dia = fmDiaTxt_(), dd = dia.slice(0, 5), pad = function(h) { return String(h).padStart(2, '0') + 'h'; };
   var nav = fmVizinhos_(dia);
   var dow = (function() { var p = dia.split('/'); if (p.length !== 3) return ''; var dt = new Date(+p[2], +p[1] - 1, +p[0]); return isNaN(dt) ? '' : ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'][dt.getDay()]; })();
-  var head = function(sub) { return '<div class="fm-head"><div><div class="fm-tit">Backlog do dia · SLA e motivos <span class="fm-nav">' + fmNavBtn_(nav.ant, '‹', 'Dia anterior') + '<span class="fm-data">' + pcEsc(dd) + '</span>' + (dow ? '<span class="fm-dow">' + dow + '</span>' : '') + fmNavBtn_(nav.prox, '›', 'Próximo dia') + '</span></div><div class="fm-sub">' + (sub || 'Só backlog · o D0 não entra nesta tela') + '</div></div><button type="button" class="fm-voltar" onclick="fmFechar()">← Voltar ao dia</button></div>'; };
+  var head = function(sub) { return '<div class="fm-head"><div><div class="fm-tit">Backlog do dia · SLA e motivos <span class="fm-nav">' + fmNavBtn_(nav.ant, '‹', 'Dia anterior') + '<span class="fm-data">' + pcEsc(dd) + '</span>' + (dow ? '<span class="fm-dow">' + dow + '</span>' : '') + fmNavBtn_(nav.prox, '›', 'Próximo dia') + '</span></div><div class="fm-sub">' + (sub || 'D0 do dia, backlog por faixa de SLA e por motivo') + '</div></div><button type="button" class="fm-voltar" onclick="fmFechar()">← Voltar ao dia</button></div>'; };
   FM_S = null; FM_HFIM = '';
   if (fmTemFoto_(dia)) { FM_S = S; try { if (LL && !isNaN(LL)) FM_HFIM = String(LL.getHours()).padStart(2, '0') + ':' + String(LL.getMinutes()).padStart(2, '0'); } catch (e) {} } /* parcial: horário real da última atualização */
   else if (Object.prototype.hasOwnProperty.call(FM_CACHE, dia)) { var fx = FM_CACHE[dia]; if (fx && fx.areas) { FM_S = {}; FM_HFIM = fx.atualizado || ''; Object.keys(fx.areas).forEach(function(a) { var x = fx.areas[a], sl = {}; sl[x.ini] = x.slaIni || {}; sl[x.fim] = x.slaFim || {}; FM_S[a] = {sla: sl, motivosBase: x.motIni || {}, motivosAtual: x.motFim || {}}; }); } }
@@ -4794,7 +4836,7 @@ function fmRender() {
   var linhasMot = ms.map(function(m, ix) { sa += m.a; sb += m.b; var red = m.a - m.b; return '<tr><td class="fm-rk">' + (ix + 1) + 'º</td><td class="fm-l fm-mot" title="' + pcEsc(m.k) + '">' + pcEsc(m.k) + '</td><td class="fm-num">' + fm(m.a) + '</td><td class="fm-num">' + fm(m.b) + '</td><td>' + vq(m.a, m.b) + (red > 0 ? '<div class="fm-bar"><div class="fm-b3" style="width:' + Math.max(2, Math.round(red / mr * 100)) + '%"></div></div>' : '') + '</td><td>' + vp(m.a, m.b) + '</td></tr>'; }).join('');
   var dT = tf - ti, pT = ti ? fmPct_(Math.abs(dT) / ti * 100) : '0';
   var kVar = dT < 0 ? 'fm-kdn' : (dT > 0 ? 'fm-kup' : 'fm-kz');
-  bg.innerHTML = '<div class="fm-box">' + head('Só backlog · o D0 não entra nesta tela')
+  bg.innerHTML = '<div class="fm-box">' + head('D0 do dia, backlog por faixa de SLA e por motivo')
     + '<div class="fm-tempo"><span><i>Início do dia</i><b>' + hIni + '</b></span><span class="fm-seta">→</span><span><i>Fim do dia</i><b>' + hFim + '</b><em>última atualização</em></span></div>'
     + '<div class="fm-chips">' + chips + '</div>'
     + '<div class="fm-kpis">'
@@ -4802,7 +4844,7 @@ function fmRender() {
     + '<div class="fm-k fm-k2"><div class="fm-kl">Backlog no fim do dia</div><div class="fm-kn">' + fm(tf) + '</div><div class="fm-ks">tickets às ' + hFim + '</div></div>'
     + '<div class="fm-k ' + kVar + '"><div class="fm-kl">Variação do backlog no dia</div><div class="fm-kn">' + (dT < 0 ? '▼ ' : (dT > 0 ? '▲ ' : '')) + fm(Math.abs(dT)) + ' <small>tickets</small></div><div class="fm-ks">' + (dT ? pT + '% ' + (dT < 0 ? 'a menos' : 'a mais') + ' que no início do dia' : 'igual ao início do dia') + '</div></div>'
     + '</div>'
-    + '<div class="fm-sec">Backlog por faixa de SLA</div>'
+    + fmD0Bloco_(areas, hh) + '<div class="fm-sec">Backlog por faixa de SLA</div>'
     + '<table class="fm-t"><colgroup><col style="width:20%"><col><col><col style="width:17%"><col style="width:15%"></colgroup><thead><tr><th class="fm-l">Faixa de SLA</th><th>Início do dia<small>' + hIni + '</small></th><th>Fim do dia<small>' + hFim + '</small></th><th>Variação<small>em tickets</small></th><th>Variação<small>em %</small></th></tr></thead><tbody>' + linhasSla
     + '<tr class="fm-tot"><td class="fm-l">Total do backlog</td><td><b class="fm-num">' + fm(ti) + '</b></td><td><b class="fm-num">' + fm(tf) + '</b></td><td>' + vq(ti, tf) + '</td><td>' + vp(ti, tf) + '</td></tr></tbody></table>'
     + '<div class="fm-sec">Motivos no backlog <span>' + ms.length + ' motivo(s) · ' + fmOrdTxt_() + ' · clique no título de uma coluna para ordenar</span></div>'
